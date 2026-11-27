@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, X, Send, RotateCcw, Globe } from 'lucide-react';
 import {
   buildSiteKnowledge,
-  buildRelevantSiteContext,
   extractCurrentPageContext,
   searchWenzyLocally,
   type SiteArticle,
@@ -52,22 +51,57 @@ const DEFAULT_PROMPTS = [
 
 function renderFormattedText(text: string): React.ReactNode {
   return text.split('\n').map((line, lineIdx) => {
-    const parts = line.split(/(\*\*[^*]+\*\*)/g).map((segment, segIdx) => {
-      if (segment.startsWith('**') && segment.endsWith('**')) {
-        return (
-          <strong key={segIdx} className="font-semibold text-white">
-            {segment.slice(2, -2)}
-          </strong>
-        );
+    // Process markdown links [label](url) and bold **text**
+    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
+    const segments: React.ReactNode[] = [];
+    let lastIdx = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = linkRegex.exec(line)) !== null) {
+      if (match.index > lastIdx) {
+        segments.push(renderBoldSegments(line.slice(lastIdx, match.index), `${lineIdx}-${lastIdx}`));
       }
-      return <React.Fragment key={segIdx}>{segment}</React.Fragment>;
-    });
+      const label = match[1];
+      const href = match[2];
+      const isExternal = href.startsWith('http');
+      segments.push(
+        <a
+          key={`link-${lineIdx}-${match.index}`}
+          href={href}
+          target={isExternal ? '_blank' : undefined}
+          rel={isExternal ? 'noopener noreferrer' : undefined}
+          className="text-amber-400 hover:text-amber-300 font-medium underline underline-offset-2 transition-colors inline-flex items-center gap-0.5"
+        >
+          {label}
+          {isExternal && <span className="text-[10px] ml-0.5">↗</span>}
+        </a>
+      );
+      lastIdx = match.index + match[0].length;
+    }
+
+    if (lastIdx < line.length) {
+      segments.push(renderBoldSegments(line.slice(lastIdx), `${lineIdx}-${lastIdx}`));
+    }
 
     return (
       <span key={lineIdx} className="block min-h-[1.1em]">
-        {parts}
+        {segments.length > 0 ? segments : <br />}
       </span>
     );
+  });
+}
+
+function renderBoldSegments(text: string, keyPrefix: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
   });
 }
 
@@ -78,13 +112,12 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [interactionId, setInteractionId] = useState<string | undefined>(undefined);
-  const [activeMode, setActiveMode] = useState<'gemini' | 'local' | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      text: "Hi! I'm **Wenzy**, your WenzdayLab assistant. Ask me anything about this page, AI model rankings, latest updates, or AI labs.",
+      text: "Hi! I'm **Wenzy**, your on-page AI companion.\n\n⚡ **Option A: Smart On-Page Reader** is active (100% free, zero cost, no API key needed).\n\nAsk me about top AI rankings, latest updates from DeepMind or OpenAI, Dev Lab, or anything on this page!",
+      mode: 'local',
     },
   ]);
 
@@ -113,13 +146,12 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
   }, [isOpen]);
 
   const handleClear = () => {
-    setInteractionId(undefined);
-    setActiveMode(null);
     setMessages([
       {
         id: `welcome-${Date.now()}`,
         role: 'assistant',
         text: "Chat cleared! Ask **Wenzy** anything about WenzdayLab or the page you're viewing.",
+        mode: 'local',
       },
     ]);
   };
@@ -139,55 +171,22 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
     setIsLoading(true);
 
     const pageContext = extractCurrentPageContext();
-    const siteContext = buildRelevantSiteContext(trimmed, knowledgeChunks);
 
-    try {
-      const res = await fetch('/api/wenzy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: trimmed,
-          pagePath: currentPath,
-          pageContext,
-          siteContext,
-          previousInteractionId: interactionId,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.reply && !data?.fallback) {
-          setInteractionId(data.interactionId);
-          setActiveMode('gemini');
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `bot-${Date.now()}`,
-              role: 'assistant',
-              text: data.reply,
-              mode: 'gemini',
-            },
-          ]);
-          setIsLoading(false);
-          return;
-        }
-      }
-    } catch {
-      // Network or local Vite-only dev server without /api: fall back to local site search
-    }
-
-    const localReply = searchWenzyLocally(trimmed, pageContext, knowledgeChunks);
-    setActiveMode('local');
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `bot-${Date.now()}`,
-        role: 'assistant',
-        text: localReply,
-        mode: 'local',
-      },
-    ]);
-    setIsLoading(false);
+    // Option A: Smart On-Page Reader (Built-in, Zero Cost, Zero API Key)
+    // Runs with smooth natural response micro-latency (240ms)
+    setTimeout(() => {
+      const localReply = searchWenzyLocally(trimmed, pageContext, knowledgeChunks, currentPath);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `bot-${Date.now()}`,
+          role: 'assistant',
+          text: localReply,
+          mode: 'local',
+        },
+      ]);
+      setIsLoading(false);
+    }, 240);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -236,21 +235,20 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
                     </span>
                     <span
                       style={{
-                        borderColor: 'var(--theme-border-rule, rgba(255, 122, 0, 0.3))',
+                        borderColor: 'var(--theme-border-rule, rgba(255, 122, 0, 0.35))',
                         color: 'var(--theme-accent-bright, #ffa333)',
                       }}
-                      className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded-full border bg-white/5"
+                      className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full border bg-white/5 flex items-center gap-1"
                     >
-                      {activeMode === 'gemini'
-                        ? 'Gemini AI'
-                        : activeMode === 'local'
-                        ? 'Site Search'
-                        : 'Site AI'}
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      Option A • Smart Reader
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 text-[11px] text-slate-400 truncate">
-                    <Globe className="w-3 h-3 shrink-0" />
-                    <span className="truncate font-mono">{currentPath || '/'}</span>
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
+                    <Globe className="w-3 h-3 shrink-0 text-amber-400" />
+                    <span className="truncate font-mono">Reading: {currentPath || '/'}</span>
+                    <span className="text-slate-500">•</span>
+                    <span className="text-emerald-400 font-semibold text-[10px]">$0 Cost</span>
                   </div>
                 </div>
               </div>

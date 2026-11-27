@@ -196,13 +196,170 @@ export function buildRelevantSiteContext(
 export function searchWenzyLocally(
   query: string,
   pageContext: string,
-  chunks: KnowledgeChunk[]
+  chunks: KnowledgeChunk[],
+  _currentPath = '/'
 ): string {
+  const cleanQ = query.trim().toLowerCase();
   const tokens = tokenize(query);
-  if (tokens.length === 0) {
-    return 'Ask me anything about WenzdayLab—models, rankings, AI leaders, latest updates, or what is on this page!';
+
+  if (!cleanQ || tokens.length === 0) {
+    return "Hi! I'm **Wenzy**, your built-in On-Page Reader. Ask me anything about AI model rankings, latest announcements, Dev Lab, or the page you're viewing!";
   }
 
+  // 1. Natural Greetings & Identity
+  if (
+    cleanQ === 'hi' ||
+    cleanQ === 'hello' ||
+    cleanQ === 'hey' ||
+    cleanQ.startsWith('who are you') ||
+    cleanQ.startsWith('what are you') ||
+    cleanQ.includes('what is wenzy')
+  ) {
+    return (
+      "Hi! I'm **Wenzy**, your on-page AI companion for **WenzdayLab** (wenzdaylab.in).\n\n" +
+      "• **Option A: Smart On-Page Reader**: I run 100% inside your browser using site data.\n" +
+      "• **Zero API Key Needed**: No configuration, tokens, or external API keys required.\n" +
+      "• **$0 Cost**: Free and instant for all visitors.\n\n" +
+      "You can ask me about:\n" +
+      "- **Model Rankings**: Which LLM is #1 or top coding models ([View Rankings](/model-rankings))\n" +
+      "- **Latest News**: What's new from DeepMind, Anthropic, or OpenAI ([View Updates](/latest-updates))\n" +
+      "- **Trending**: Top developer tweets & topics ([View Trending](/trending))\n" +
+      "- **Dev Lab**: 3D Motion Sphere controls & themes ([Open Dev Lab](/dev-lab))"
+    );
+  }
+
+  // 2. Rankings & Benchmark Queries
+  if (
+    cleanQ.includes('rank') ||
+    cleanQ.includes('#1') ||
+    cleanQ.includes('number 1') ||
+    cleanQ.includes('top model') ||
+    cleanQ.includes('top llm') ||
+    cleanQ.includes('best llm') ||
+    cleanQ.includes('best model') ||
+    cleanQ.includes('quality index') ||
+    cleanQ.includes('leaderboard') ||
+    cleanQ.includes('benchmark')
+  ) {
+    const llmConfig = MODEL_RANKINGS_DATA.llm;
+    const qualitySub = llmConfig?.subcategories?.quality;
+    const topItems = qualitySub?.items?.slice(0, 3) || [];
+
+    let rankReply = "🏆 **Top Ranked Frontier LLMs on WenzdayLab** (Quality Index):\n\n";
+    topItems.forEach((item) => {
+      rankReply += `• **#${item.rank} ${item.model}** (${item.creator})\n`;
+      rankReply += `  - **${item.primaryMetric.label}**: ${item.primaryMetric.value}`;
+      if (item.costMetric) rankReply += ` | **Cost**: ${item.costMetric.value}`;
+      if (item.speedMetric) rankReply += ` | **Speed**: ${item.speedMetric.value}`;
+      rankReply += '\n';
+    });
+
+    rankReply += "\nExplore all modality benchmarks (LLM, Image, Video, Speech) on the [Model Rankings Page](/model-rankings).";
+    return rankReply;
+  }
+
+  // 3. Dev Lab & 3D Interactive Sphere
+  if (
+    cleanQ.includes('dev lab') ||
+    cleanQ.includes('dev-lab') ||
+    cleanQ.includes('sphere') ||
+    cleanQ.includes('particle') ||
+    cleanQ.includes('motion.dev') ||
+    cleanQ.includes('theme') ||
+    cleanQ.includes('radius')
+  ) {
+    return (
+      "🧪 **WenzdayLab Dev Lab (/dev-lab)** is our interactive staging sandbox:\n\n" +
+      "• **Massive 3D Motion Sphere**: Built with Three.js with dynamic orbital particle physics.\n" +
+      "• **Live Particle Count**: Adjust particle density in real-time from 1,000 up to 50,000 points.\n" +
+      "• **Live Sphere Radius Slider**: Scale the sphere seamlessly from 0.8x to 2.5x to inspect depth.\n" +
+      "• **Hallmark Themes**: Switch between Obsidian Amber, Cobalt, Console, Midnight, Vantage, and Gold Lab.\n\n" +
+      "Jump straight to the sandbox: [Open Dev Lab Staging](/dev-lab)"
+    );
+  }
+
+  // 4. Latest Updates & News Queries
+  if (
+    cleanQ.includes('latest update') ||
+    cleanQ.includes('latest news') ||
+    cleanQ.includes('recent') ||
+    cleanQ.includes('what is new') ||
+    cleanQ.includes("what's new") ||
+    cleanQ.includes('announcement') ||
+    cleanQ.includes('gemini') ||
+    cleanQ.includes('deepmind') ||
+    cleanQ.includes('anthropic') ||
+    cleanQ.includes('openai')
+  ) {
+    const updateChunks = chunks.filter(
+      (c) => c.category.includes('Latest Update') || c.category.includes('Article')
+    );
+
+    // If a specific lab was queried, filter for it
+    let matching = updateChunks;
+    if (cleanQ.includes('gemini') || cleanQ.includes('deepmind')) {
+      matching = updateChunks.filter(
+        (c) =>
+          c.title.toLowerCase().includes('gemini') ||
+          c.title.toLowerCase().includes('deepmind') ||
+          c.content.toLowerCase().includes('deepmind')
+      );
+    } else if (cleanQ.includes('anthropic') || cleanQ.includes('claude')) {
+      matching = updateChunks.filter(
+        (c) =>
+          c.title.toLowerCase().includes('anthropic') ||
+          c.title.toLowerCase().includes('claude') ||
+          c.content.toLowerCase().includes('anthropic')
+      );
+    } else if (cleanQ.includes('openai') || cleanQ.includes('gpt')) {
+      matching = updateChunks.filter(
+        (c) =>
+          c.title.toLowerCase().includes('openai') ||
+          c.title.toLowerCase().includes('gpt') ||
+          c.content.toLowerCase().includes('openai')
+      );
+    }
+
+    const picked = (matching.length > 0 ? matching : updateChunks).slice(0, 3);
+
+    let newsReply = "📰 **Latest Official AI Updates on WenzdayLab**:\n\n";
+    picked.forEach((u) => {
+      newsReply += `• **${u.title}**\n  ${u.content.slice(0, 180)}...\n`;
+      if (u.url) newsReply += `  🔗 [Read Announcement](${u.url})\n`;
+    });
+
+    newsReply += "\nCheck out all 43+ tracked official sources on [Latest Updates](/latest-updates).";
+    return newsReply;
+  }
+
+  // 5. Trending Topics & Tweets
+  if (
+    cleanQ.includes('trending') ||
+    cleanQ.includes('tweet') ||
+    cleanQ.includes('twitter') ||
+    cleanQ.includes('x.com') ||
+    cleanQ.includes('social')
+  ) {
+    return (
+      "🔥 **Trending on WenzdayLab (/trending)**:\n\n" +
+      `• **Curated Topics**: ${TRENDING_TOPICS.slice(0, 6).join(', ')}\n` +
+      "• **Live Social Feed**: Curated high-signal engineering and model release tweets from top AI researchers.\n" +
+      "• **Direct Mobile Submission**: You can post tweets with tags directly from Telegram.\n\n" +
+      "View live trending tweets: [Open Trending](/trending)"
+    );
+  }
+
+  // 6. Model Hubs Queries
+  if (cleanQ.includes('model hub') || cleanQ.includes('frontier model') || cleanQ.includes('models-hub')) {
+    return (
+      "🤖 **Frontier Model Hubs (/models-hub)**:\n\n" +
+      "• Tracks verified weights, architecture specs, parameter counts, and community downloads.\n" +
+      "• Covers leading models from DeepSeek, Qwen, Mistral, Moonshot Kimi, Laguna, and Meta Llama.\n\n" +
+      "Explore models and specs: [Open Model Hubs](/models-hub)"
+    );
+  }
+
+  // 7. Context Matching across Current Page & Knowledge Chunks
   const ranked = chunks
     .map((chunk) => ({ chunk, score: scoreChunk(tokens, chunk) }))
     .filter((r) => r.score > 0)
@@ -216,20 +373,30 @@ export function searchWenzyLocally(
     .slice(0, 2);
 
   if (ranked.length === 0 && pageLines.length === 0) {
-    return "I couldn't find an exact match for that in WenzdayLab's current page or knowledge base. Try asking about AI models, rankings, latest updates, AI leaders, or Dev Lab features!";
+    return (
+      "I couldn't find an exact match for that on this page.\n\n" +
+      "Try asking about:\n" +
+      "• **Top LLM Rankings** (e.g. *Which LLM is #1?*)\n" +
+      "• **Latest Announcements** (e.g. *Latest Gemini 4 or OpenAI updates*)\n" +
+      "• **Dev Lab Sandbox** (e.g. *What can I do in Dev Lab?*)\n" +
+      "• **Trending Topics** (e.g. *What AI topics are trending?*)"
+    );
   }
 
-  const parts: string[] = [];
+  const parts: string[] = ['Here is what I found on **WenzdayLab**:'];
   if (ranked.length > 0) {
-    parts.push('Here is what I found on WenzdayLab:');
     for (const { chunk } of ranked) {
-      parts.push(`• **${chunk.title}** (${chunk.category}): ${chunk.content}`);
+      parts.push(`• **${chunk.title}** (${chunk.category}):\n  ${chunk.content}`);
+      if (chunk.url) {
+        parts.push(`  🔗 [Link](${chunk.url})`);
+      }
     }
   }
+
   if (pageLines.length > 0) {
-    parts.push('\nFrom this page:');
+    parts.push('\n**From the current view**:');
     for (const line of pageLines) {
-      parts.push(`• ${line.slice(0, 220)}${line.length > 220 ? '…' : ''}`);
+      parts.push(`• ${line.slice(0, 200)}${line.length > 200 ? '…' : ''}`);
     }
   }
 
