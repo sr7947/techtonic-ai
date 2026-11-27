@@ -13,7 +13,6 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
-  mode?: 'gemini' | 'local';
 }
 
 interface WenzyWidgetProps {
@@ -134,7 +133,6 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
       id: 'welcome',
       role: 'assistant',
       text: "Hi! I'm **Wenzy**, your on-page AI companion.\n\n⚡ **Option A: Smart On-Page Reader** is active (100% free, zero cost, no API key needed).\n\nAsk me about top AI rankings, latest updates from DeepMind or OpenAI, Dev Lab, or anything on this page!",
-      mode: 'local',
     },
   ]);
 
@@ -168,7 +166,6 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
         id: `welcome-${Date.now()}`,
         role: 'assistant',
         text: "Chat cleared! Ask **Wenzy** anything about WenzdayLab or the page you're viewing.",
-        mode: 'local',
       },
     ]);
   };
@@ -199,7 +196,6 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
           id: `bot-${Date.now()}`,
           role: 'assistant',
           text: localReply,
-          mode: 'local',
         },
       ]);
       setIsLoading(false);

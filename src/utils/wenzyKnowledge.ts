@@ -173,26 +173,6 @@ function scoreChunk(tokens: string[], chunk: KnowledgeChunk): number {
   return score;
 }
 
-export function buildRelevantSiteContext(
-  query: string,
-  chunks: KnowledgeChunk[],
-  maxChars = 12000
-): string {
-  const tokens = tokenize(query);
-  const ranked = chunks
-    .map((chunk) => ({ chunk, score: scoreChunk(tokens, chunk) }))
-    .sort((a, b) => b.score - a.score);
-
-  const selected = ranked.slice(0, 18).map((r) => r.chunk);
-  let output = '';
-  for (const item of selected) {
-    const block = `[${item.category}] ${item.title}\n${item.content}${item.url ? `\nLink: ${item.url}` : ''}\n\n`;
-    if (output.length + block.length > maxChars) break;
-    output += block;
-  }
-  return output.trim();
-}
-
 export function searchWenzyLocally(
   query: string,
   pageContext: string,
