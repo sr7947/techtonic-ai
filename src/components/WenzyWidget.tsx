@@ -1,12 +1,13 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, X, Send, RotateCcw, Globe } from 'lucide-react';
+import { X, Send, RotateCcw, Globe, Move } from 'lucide-react';
 import {
   buildSiteKnowledge,
   extractCurrentPageContext,
   searchWenzyLocally,
   type SiteArticle,
 } from '../utils/wenzyKnowledge';
+import { Mascot3D, type MascotPersona } from './Mascot3D';
 
 interface ChatMessage {
   id: string;
@@ -19,6 +20,13 @@ interface WenzyWidgetProps {
   currentPath: string;
   articles?: SiteArticle[];
 }
+
+const PERSONA_OPTIONS: { id: MascotPersona; label: string; dotClass: string; color: string }[] = [
+  { id: 'blue', label: 'Artist Wenzy (Beret)', dotClass: 'bg-sky-400 shadow-[0_0_8px_#38bdf8]', color: '#38bdf8' },
+  { id: 'green', label: 'Froggy Wenzy', dotClass: 'bg-emerald-400 shadow-[0_0_8px_#4ade80]', color: '#4ade80' },
+  { id: 'yellow', label: 'Scholar Wenzy (Glasses)', dotClass: 'bg-amber-400 shadow-[0_0_8px_#facc15]', color: '#facc15' },
+  { id: 'pink', label: 'Cool Wenzy (Sunglasses)', dotClass: 'bg-rose-400 shadow-[0_0_8px_#fb7185]', color: '#fb7185' },
+];
 
 const QUICK_PROMPTS_BY_PATH: Record<string, string[]> = {
   '/dev-lab': [
@@ -112,6 +120,15 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [persona, setPersona] = useState<MascotPersona>('blue');
+  const [isDragging, setIsDragging] = useState(false);
+  const [anchor, setAnchor] = useState<{ isTopHalf: boolean; isLeftHalf: boolean }>({
+    isTopHalf: false,
+    isLeftHalf: false,
+  });
+
+  const dragStartTimeRef = useRef<number>(0);
+  const hasMovedRef = useRef<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -194,39 +211,72 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
     sendMessage(input);
   };
 
+  const handleMascotClick = () => {
+    // If the user was dragging for more than 160ms, do not treat as a click toggle
+    if (Date.now() - dragStartTimeRef.current > 180 && hasMovedRef.current) {
+      return;
+    }
+    setIsOpen((prev) => !prev);
+  };
+
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <motion.div
+      drag
+      dragMomentum={false}
+      dragElastic={0.08}
+      dragConstraints={{
+        top: -(typeof window !== 'undefined' ? window.innerHeight - 200 : 600),
+        bottom: 20,
+        left: -(typeof window !== 'undefined' ? window.innerWidth - 140 : 1000),
+        right: 20,
+      }}
+      onDragStart={() => {
+        dragStartTimeRef.current = Date.now();
+        hasMovedRef.current = true;
+        setIsDragging(true);
+      }}
+      onDragEnd={(_e, info) => {
+        setTimeout(() => setIsDragging(false), 90);
+        if (typeof window !== 'undefined') {
+          const isTop = info.point.y < window.innerHeight / 2;
+          const isLeft = info.point.x < window.innerWidth / 2;
+          setAnchor({ isTopHalf: isTop, isLeftHalf: isLeft });
+        }
+      }}
+      className="fixed bottom-6 right-6 z-50 flex flex-col select-none touch-none"
+      style={{
+        alignItems: anchor.isLeftHalf ? 'flex-start' : 'flex-end',
+      }}
+    >
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 18, scale: 0.94 }}
+            initial={{ opacity: 0, y: anchor.isTopHalf ? -16 : 16, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.94 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
+            exit={{ opacity: 0, y: anchor.isTopHalf ? -16 : 16, scale: 0.94 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
             style={{
-              backgroundColor: 'rgba(10, 14, 24, 0.92)',
+              backgroundColor: 'rgba(10, 14, 24, 0.94)',
               borderColor: 'var(--theme-border-glow, rgba(255, 122, 0, 0.45))',
-              boxShadow: '0 20px 60px rgba(0, 0, 0, 0.65), 0 0 32px var(--theme-accent-glow, rgba(255, 122, 0, 0.2))',
+              boxShadow:
+                '0 20px 60px rgba(0, 0, 0, 0.75), 0 0 32px var(--theme-accent-glow, rgba(255, 122, 0, 0.22))',
             }}
-            className="mb-3 w-[calc(100vw-2.5rem)] sm:w-[390px] h-[500px] max-h-[75vh] rounded-2xl border backdrop-blur-xl flex flex-col overflow-hidden"
+            className={`w-[calc(100vw-2.5rem)] sm:w-[395px] h-[520px] max-h-[75vh] rounded-3xl border backdrop-blur-2xl flex flex-col overflow-hidden ${
+              anchor.isTopHalf ? 'mt-3 order-2' : 'mb-3 order-1'
+            }`}
           >
             {/* Header */}
             <div
               style={{
                 borderBottomColor: 'var(--theme-border-rule, rgba(255, 122, 0, 0.22))',
-                background: 'linear-gradient(135deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.01) 100%)',
+                background:
+                  'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.01) 100%)',
               }}
               className="px-4 py-3 border-b flex items-center justify-between shrink-0"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  style={{
-                    background: 'var(--theme-gradient-accent, linear-gradient(135deg, #ffd080, #ff7a00))',
-                    boxShadow: '0 0 14px var(--theme-accent-glow, rgba(255, 122, 0, 0.4))',
-                  }}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-950 shrink-0"
-                >
-                  <Sparkles className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+                  <Mascot3D persona={persona} size={38} />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -253,7 +303,22 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1">
+              {/* 4 Persona Switcher Dots (from user's image: Blue, Green, Yellow, Pink) */}
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 bg-white/[0.06] border border-white/10 px-2 py-1 rounded-full">
+                  {PERSONA_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPersona(opt.id)}
+                      title={opt.label}
+                      className={`w-3.5 h-3.5 rounded-full transition-transform cursor-pointer ${opt.dotClass} ${
+                        persona === opt.id ? 'scale-125 ring-2 ring-white/80' : 'opacity-70 hover:opacity-100'
+                      }`}
+                    />
+                  ))}
+                </div>
+
                 <button
                   type="button"
                   onClick={handleClear}
@@ -362,42 +427,45 @@ export const WenzyWidget: React.FC<WenzyWidgetProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Floating Muse / Dot Style Orb Button */}
-      <motion.button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        style={{
-          background: 'rgba(10, 14, 24, 0.88)',
-          borderColor: 'var(--theme-border-glow, rgba(255, 122, 0, 0.5))',
-          boxShadow: '0 8px 30px rgba(0, 0, 0, 0.55), 0 0 22px var(--theme-accent-glow, rgba(255, 122, 0, 0.35))',
-        }}
-        className="group flex items-center gap-2.5 pl-2.5 pr-3.5 py-2 rounded-full border backdrop-blur-xl text-slate-100 cursor-pointer"
-        aria-label={isOpen ? 'Close Wenzy chatbot' : 'Open Wenzy chatbot'}
+      {/* Floating 3D Mascot Trigger (Movable / Draggable anywhere over the screen) */}
+      <div
+        className={`relative flex flex-col items-center group cursor-grab active:cursor-grabbing ${
+          anchor.isTopHalf ? 'order-1' : 'order-2'
+        }`}
+        onClick={handleMascotClick}
       >
-        <span
-          style={{
-            background: 'var(--theme-gradient-accent, linear-gradient(135deg, #ffd080, #ff7a00))',
+        {/* Hover drag indicator tooltip */}
+        <div className="absolute -top-8 px-2.5 py-1 rounded-full bg-slate-950/90 border border-brand-gold/30 backdrop-blur-md text-[10px] text-amber-300 font-semibold opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap shadow-xl flex items-center gap-1">
+          <Move className="w-2.5 h-2.5 text-amber-400" />
+          <span>Drag anywhere • Click to chat</span>
+        </div>
+
+        {/* 3D Mascot Render Canvas */}
+        <motion.div
+          whileHover={{ scale: 1.08 }}
+          whileTap={{ scale: 0.94 }}
+          animate={{
+            scale: isDragging ? 1.15 : 1,
+            rotate: isDragging ? 5 : 0,
           }}
-          className="relative w-8 h-8 rounded-full flex items-center justify-center text-slate-950 shrink-0"
+          className="relative drop-shadow-[0_12px_24px_rgba(0,0,0,0.65)]"
         >
-          {isOpen ? (
-            <X className="w-4 h-4" />
-          ) : (
-            <Sparkles className="w-4 h-4" />
-          )}
-          {!isOpen && (
-            <span
-              style={{ backgroundColor: 'var(--theme-accent-bright, #ffa333)' }}
-              className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full animate-ping opacity-75"
-            />
-          )}
-        </span>
-        <span className="text-xs font-semibold tracking-wide pr-0.5">
-          {isOpen ? 'Close' : 'Ask Wenzy'}
-        </span>
-      </motion.button>
-    </div>
+          <Mascot3D persona={persona} size={88} isDragging={isDragging} />
+
+          {/* Glowing pulse indicator dot */}
+          <span className="absolute bottom-2 right-2 flex h-3 w-3 pointer-events-none">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-500 border border-slate-950" />
+          </span>
+        </motion.div>
+
+        {/* Soft floor shadow beneath 3D mascot */}
+        <div
+          className={`w-12 h-2.5 bg-black/45 blur-sm rounded-full -mt-2 transition-transform duration-200 ${
+            isDragging ? 'scale-75 opacity-40' : 'scale-100 opacity-100'
+          }`}
+        />
+      </div>
+    </motion.div>
   );
 };
