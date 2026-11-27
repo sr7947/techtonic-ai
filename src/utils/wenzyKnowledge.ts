@@ -149,13 +149,25 @@ export function buildSiteKnowledge(articles: SiteArticle[] = []): KnowledgeChunk
 
 export function extractCurrentPageContext(): string {
   if (typeof document === 'undefined') return '';
-  const main = document.querySelector('main');
-  const rawText = (main?.innerText || document.body?.innerText || '')
+  const main = document.querySelector('main') || document.body;
+  const headings = Array.from(main?.querySelectorAll('h1, h2, h3') || [])
+    .map((el) => (el as HTMLElement).innerText.trim())
+    .filter(Boolean)
+    .slice(0, 8);
+  const cards = Array.from(main?.querySelectorAll('article h3, .glass-panel h3') || [])
+    .map((el) => (el as HTMLElement).innerText.trim())
+    .filter(Boolean)
+    .slice(0, 10);
+  const rawText = (main?.innerText || '')
     .replace(/\s+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  const title = document.title || 'WenzdayLab';
-  return `Page Title: ${title}\n${rawText.slice(0, 5500)}`;
+
+  let context = `Page Title: ${document.title || 'WenzdayLab'}\n`;
+  if (headings.length > 0) context += `Headings on page: ${headings.join(' • ')}\n`;
+  if (cards.length > 0) context += `Items/Cards visible: ${cards.join(' • ')}\n`;
+  context += `\n${rawText.slice(0, 5000)}`;
+  return context;
 }
 
 function scoreChunk(tokens: string[], chunk: KnowledgeChunk): number {
@@ -166,8 +178,8 @@ function scoreChunk(tokens: string[], chunk: KnowledgeChunk): number {
 
   let score = 0;
   for (const token of tokens) {
-    if (titleLower.includes(token)) score += 4;
-    if (catLower.includes(token)) score += 2.5;
+    if (titleLower.includes(token)) score += 5;
+    if (catLower.includes(token)) score += 3;
     if (bodyLower.includes(token)) score += 1.5;
   }
   return score;
@@ -177,38 +189,68 @@ export function searchWenzyLocally(
   query: string,
   pageContext: string,
   chunks: KnowledgeChunk[],
-  _currentPath = '/'
+  currentPath = '/'
 ): string {
   const cleanQ = query.trim().toLowerCase();
   const tokens = tokenize(query);
 
   if (!cleanQ || tokens.length === 0) {
-    return "Hi! I'm **Wenzy**, your built-in On-Page Reader. Ask me anything about AI model rankings, latest announcements, Dev Lab, or the page you're viewing!";
+    return "Hi! I'm **Wenzy**. Ask me anything about this site—rankings, latest news, Dev Lab, or whatever is on your screen right now.";
   }
 
-  // 1. Natural Greetings & Identity
+  // 1. Natural Greetings
   if (
     cleanQ === 'hi' ||
     cleanQ === 'hello' ||
     cleanQ === 'hey' ||
-    cleanQ.startsWith('who are you') ||
-    cleanQ.startsWith('what are you') ||
+    cleanQ === 'who are you' ||
+    cleanQ.includes('who are you') ||
     cleanQ.includes('what is wenzy')
   ) {
     return (
-      "Hi! I'm **Wenzy**, your on-page AI companion for **WenzdayLab** (wenzdaylab.in).\n\n" +
-      "• **Option A: Smart On-Page Reader**: I run 100% inside your browser using site data.\n" +
-      "• **Zero API Key Needed**: No configuration, tokens, or external API keys required.\n" +
-      "• **$0 Cost**: Free and instant for all visitors.\n\n" +
-      "You can ask me about:\n" +
-      "- **Model Rankings**: Which LLM is #1 or top coding models ([View Rankings](/model-rankings))\n" +
-      "- **Latest News**: What's new from DeepMind, Anthropic, or OpenAI ([View Updates](/latest-updates))\n" +
-      "- **Trending**: Top developer tweets & topics ([View Trending](/trending))\n" +
-      "- **Dev Lab**: 3D Motion Sphere controls & themes ([Open Dev Lab](/dev-lab))"
+      "Hi! I'm **Wenzy**, your on-page assistant for WenzdayLab. I answer questions directly from the live data on this website with **zero delay and zero cost**.\n\n" +
+      "Ask me anything like:\n" +
+      "• *Which LLM is ranked #1?*\n" +
+      "• *What's the latest update on Gemini?*\n" +
+      "• *What can I do in Dev Lab?*\n" +
+      "• *What is on this page?*"
     );
   }
 
-  // 2. Rankings & Benchmark Queries
+  // 2. "What is on this page?" / "Explain this page"
+  if (
+    cleanQ.includes('this page') ||
+    cleanQ.includes('what am i looking at') ||
+    cleanQ.includes('explain this page') ||
+    cleanQ.includes('where am i') ||
+    cleanQ.includes('current page')
+  ) {
+    if (currentPath === '/dev-lab') {
+      return (
+        "You are on the **Dev Lab** page (`/dev-lab`). It features the **Massive 3D Motion Sphere** with dynamic particle physics, live sliders to adjust particle count (1,000 to 50,000) and sphere radius (0.8x to 2.5x), plus the Hallmark theme engine (Obsidian Amber, Cobalt, etc.)."
+      );
+    }
+    if (currentPath === '/model-rankings') {
+      return (
+        "You are on the **Model Rankings** page (`/model-rankings`). It displays unbiased quality, speed, and cost benchmark leaderboards across LLMs, Image generators, Video synthesis, and Realtime Audio engines synchronized with Artificial Analysis."
+      );
+    }
+    if (currentPath === '/models-hub') {
+      return (
+        "You are on the **Model Hubs** page (`/models-hub`), where you can explore weights, parameter sizes, architecture details, and community downloads for leading open and frontier models like DeepSeek, Qwen, Kimi, and Laguna."
+      );
+    }
+    if (currentPath === '/trending') {
+      return (
+        "You are on the **Trending** page (`/trending`), which shows live curated developer tweets and announcements categorized by technical hashtags (#AI, #Agents, #Models, #Coding)."
+      );
+    }
+    return (
+      "You are on the **Latest Updates** portal (`/latest-updates`), which aggregates verified announcements and release notes directly from 43+ official AI company blogs and research laboratories with a 7-day recency filter."
+    );
+  }
+
+  // 3. Straightforward Rankings / Benchmarks Answers
   if (
     cleanQ.includes('rank') ||
     cleanQ.includes('#1') ||
@@ -217,168 +259,160 @@ export function searchWenzyLocally(
     cleanQ.includes('top llm') ||
     cleanQ.includes('best llm') ||
     cleanQ.includes('best model') ||
-    cleanQ.includes('quality index') ||
+    cleanQ.includes('leader') ||
     cleanQ.includes('leaderboard') ||
-    cleanQ.includes('benchmark')
+    cleanQ.includes('quality index')
   ) {
-    const llmConfig = MODEL_RANKINGS_DATA.llm;
-    const qualitySub = llmConfig?.subcategories?.quality;
-    const topItems = qualitySub?.items?.slice(0, 3) || [];
+    const qualitySub = MODEL_RANKINGS_DATA.llm?.subcategories?.quality;
+    const top1 = qualitySub?.items?.[0];
+    const top2 = qualitySub?.items?.[1];
+    const top3 = qualitySub?.items?.[2];
 
-    let rankReply = "🏆 **Top Ranked Frontier LLMs on WenzdayLab** (Quality Index):\n\n";
-    topItems.forEach((item) => {
-      rankReply += `• **#${item.rank} ${item.model}** (${item.creator})\n`;
-      rankReply += `  - **${item.primaryMetric.label}**: ${item.primaryMetric.value}`;
-      if (item.costMetric) rankReply += ` | **Cost**: ${item.costMetric.value}`;
-      if (item.speedMetric) rankReply += ` | **Speed**: ${item.speedMetric.value}`;
-      rankReply += '\n';
-    });
-
-    rankReply += "\nExplore all modality benchmarks (LLM, Image, Video, Speech) on the [Model Rankings Page](/model-rankings).";
-    return rankReply;
+    if (top1) {
+      return (
+        `**${top1.model}** by **${top1.creator}** is currently ranked **#1** on WenzdayLab with a **Quality Index of ${top1.primaryMetric.value}**.` +
+        (top2 && top3
+          ? ` It is followed by **${top2.model}** at #2 (${top2.primaryMetric.value}) and **${top3.model}** at #3 (${top3.primaryMetric.value}).`
+          : '') +
+        `\n\n🔗 [View all benchmarks on Model Rankings](/model-rankings)`
+      );
+    }
   }
 
-  // 3. Dev Lab & 3D Interactive Sphere
-  if (
-    cleanQ.includes('dev lab') ||
-    cleanQ.includes('dev-lab') ||
-    cleanQ.includes('sphere') ||
-    cleanQ.includes('particle') ||
-    cleanQ.includes('motion.dev') ||
-    cleanQ.includes('theme') ||
-    cleanQ.includes('radius')
-  ) {
-    return (
-      "🧪 **WenzdayLab Dev Lab (/dev-lab)** is our interactive staging sandbox:\n\n" +
-      "• **Massive 3D Motion Sphere**: Built with Three.js with dynamic orbital particle physics.\n" +
-      "• **Live Particle Count**: Adjust particle density in real-time from 1,000 up to 50,000 points.\n" +
-      "• **Live Sphere Radius Slider**: Scale the sphere seamlessly from 0.8x to 2.5x to inspect depth.\n" +
-      "• **Hallmark Themes**: Switch between Obsidian Amber, Cobalt, Console, Midnight, Vantage, and Gold Lab.\n\n" +
-      "Jump straight to the sandbox: [Open Dev Lab Staging](/dev-lab)"
-    );
-  }
-
-  // 4. Latest Updates & News Queries
-  if (
+  // 4. Latest Updates & Specific Lab Announcements (Gemini, OpenAI, Anthropic, DeepSeek, etc.)
+  const mentionsGemini = cleanQ.includes('gemini') || cleanQ.includes('deepmind');
+  const mentionsOpenAI = cleanQ.includes('openai') || cleanQ.includes('gpt');
+  const mentionsAnthropic = cleanQ.includes('anthropic') || cleanQ.includes('claude');
+  const mentionsDeepSeek = cleanQ.includes('deepseek');
+  const mentionsGeneralNews =
     cleanQ.includes('latest update') ||
     cleanQ.includes('latest news') ||
-    cleanQ.includes('recent') ||
-    cleanQ.includes('what is new') ||
     cleanQ.includes("what's new") ||
-    cleanQ.includes('announcement') ||
-    cleanQ.includes('gemini') ||
-    cleanQ.includes('deepmind') ||
-    cleanQ.includes('anthropic') ||
-    cleanQ.includes('openai')
-  ) {
-    const updateChunks = chunks.filter(
+    cleanQ.includes('recent update') ||
+    cleanQ.includes('announcement');
+
+  if (mentionsGemini || mentionsOpenAI || mentionsAnthropic || mentionsDeepSeek || mentionsGeneralNews) {
+    const newsChunks = chunks.filter(
       (c) => c.category.includes('Latest Update') || c.category.includes('Article')
     );
 
-    // If a specific lab was queried, filter for it
-    let matching = updateChunks;
-    if (cleanQ.includes('gemini') || cleanQ.includes('deepmind')) {
-      matching = updateChunks.filter(
+    let filtered = newsChunks;
+    let labLabel = '';
+
+    if (mentionsGemini) {
+      filtered = newsChunks.filter(
         (c) =>
           c.title.toLowerCase().includes('gemini') ||
           c.title.toLowerCase().includes('deepmind') ||
           c.content.toLowerCase().includes('deepmind')
       );
-    } else if (cleanQ.includes('anthropic') || cleanQ.includes('claude')) {
-      matching = updateChunks.filter(
-        (c) =>
-          c.title.toLowerCase().includes('anthropic') ||
-          c.title.toLowerCase().includes('claude') ||
-          c.content.toLowerCase().includes('anthropic')
-      );
-    } else if (cleanQ.includes('openai') || cleanQ.includes('gpt')) {
-      matching = updateChunks.filter(
+      labLabel = 'Gemini / Google DeepMind';
+    } else if (mentionsOpenAI) {
+      filtered = newsChunks.filter(
         (c) =>
           c.title.toLowerCase().includes('openai') ||
           c.title.toLowerCase().includes('gpt') ||
           c.content.toLowerCase().includes('openai')
       );
+      labLabel = 'OpenAI';
+    } else if (mentionsAnthropic) {
+      filtered = newsChunks.filter(
+        (c) =>
+          c.title.toLowerCase().includes('anthropic') ||
+          c.title.toLowerCase().includes('claude') ||
+          c.content.toLowerCase().includes('anthropic')
+      );
+      labLabel = 'Anthropic';
+    } else if (mentionsDeepSeek) {
+      filtered = newsChunks.filter(
+        (c) =>
+          c.title.toLowerCase().includes('deepseek') ||
+          c.content.toLowerCase().includes('deepseek')
+      );
+      labLabel = 'DeepSeek';
     }
 
-    const picked = (matching.length > 0 ? matching : updateChunks).slice(0, 3);
+    if (filtered.length > 0) {
+      const topArticle = filtered[0];
+      const secondArticle = filtered[1];
 
-    let newsReply = "📰 **Latest Official AI Updates on WenzdayLab**:\n\n";
-    picked.forEach((u) => {
-      newsReply += `• **${u.title}**\n  ${u.content.slice(0, 180)}...\n`;
-      if (u.url) newsReply += `  🔗 [Read Announcement](${u.url})\n`;
-    });
+      let reply = `The latest update on **${labLabel || 'WenzdayLab'}** is **${topArticle.title}**:\n`;
+      reply += `> ${topArticle.content.slice(0, 200)}...\n\n`;
 
-    newsReply += "\nCheck out all 43+ tracked official sources on [Latest Updates](/latest-updates).";
-    return newsReply;
+      if (secondArticle) {
+        reply += `Also recently published: **${secondArticle.title}**.\n\n`;
+      }
+
+      if (topArticle.url && topArticle.url !== '#') {
+        reply += `🔗 [Read Original Announcement](${topArticle.url}) • [Browse Latest Updates](/latest-updates)`;
+      } else {
+        reply += `🔗 [Browse Latest Updates](/latest-updates)`;
+      }
+
+      return reply;
+    }
   }
 
-  // 5. Trending Topics & Tweets
+  // 5. Dev Lab / 3D Sphere Questions
   if (
-    cleanQ.includes('trending') ||
-    cleanQ.includes('tweet') ||
-    cleanQ.includes('twitter') ||
-    cleanQ.includes('x.com') ||
-    cleanQ.includes('social')
+    cleanQ.includes('dev lab') ||
+    cleanQ.includes('dev-lab') ||
+    cleanQ.includes('sphere') ||
+    cleanQ.includes('motion.dev') ||
+    cleanQ.includes('theme') ||
+    cleanQ.includes('particles')
   ) {
     return (
-      "🔥 **Trending on WenzdayLab (/trending)**:\n\n" +
-      `• **Curated Topics**: ${TRENDING_TOPICS.slice(0, 6).join(', ')}\n` +
-      "• **Live Social Feed**: Curated high-signal engineering and model release tweets from top AI researchers.\n" +
-      "• **Direct Mobile Submission**: You can post tweets with tags directly from Telegram.\n\n" +
-      "View live trending tweets: [Open Trending](/trending)"
+      "**Dev Lab** (`/dev-lab`) is WenzdayLab's interactive sandbox featuring a **3D orbital particle sphere** inspired by Motion.dev. You can dynamically adjust particle count (1k to 50k), resize sphere radius (0.8x to 2.5x), and switch between 6 Hallmark themes (Obsidian Amber, Cobalt, etc.). [Open Dev Lab Staging](/dev-lab)"
     );
   }
 
-  // 6. Model Hubs Queries
-  if (cleanQ.includes('model hub') || cleanQ.includes('frontier model') || cleanQ.includes('models-hub')) {
+  // 6. Platform Overview
+  if (
+    cleanQ.includes('what is wenzdaylab') ||
+    cleanQ.includes('about wenzdaylab') ||
+    cleanQ.includes('what is this website') ||
+    cleanQ.includes('what is this site') ||
+    cleanQ.includes('features')
+  ) {
     return (
-      "🤖 **Frontier Model Hubs (/models-hub)**:\n\n" +
-      "• Tracks verified weights, architecture specs, parameter counts, and community downloads.\n" +
-      "• Covers leading models from DeepSeek, Qwen, Mistral, Moonshot Kimi, Laguna, and Meta Llama.\n\n" +
-      "Explore models and specs: [Open Model Hubs](/models-hub)"
+      "**WenzdayLab** (wenzdaylab.in) is an AI intelligence platform that tracks verified updates from 43+ official AI labs, publishes independent model benchmark rankings (LLMs, Image, Video, Audio), curates trending developer discussions, and hosts 3D experiments in Dev Lab."
     );
   }
 
-  // 7. Context Matching across Current Page & Knowledge Chunks
-  const ranked = chunks
-    .map((chunk) => ({ chunk, score: scoreChunk(tokens, chunk) }))
-    .filter((r) => r.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
-
+  // 7. On-Page Search: Direct Extraction from the Live DOM
   const pageLines = pageContext
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l.length > 25 && tokens.some((t) => l.toLowerCase().includes(t)))
-    .slice(0, 2);
-
-  if (ranked.length === 0 && pageLines.length === 0) {
-    return (
-      "I couldn't find an exact match for that on this page.\n\n" +
-      "Try asking about:\n" +
-      "• **Top LLM Rankings** (e.g. *Which LLM is #1?*)\n" +
-      "• **Latest Announcements** (e.g. *Latest Gemini 4 or OpenAI updates*)\n" +
-      "• **Dev Lab Sandbox** (e.g. *What can I do in Dev Lab?*)\n" +
-      "• **Trending Topics** (e.g. *What AI topics are trending?*)"
-    );
-  }
-
-  const parts: string[] = ['Here is what I found on **WenzdayLab**:'];
-  if (ranked.length > 0) {
-    for (const { chunk } of ranked) {
-      parts.push(`• **${chunk.title}** (${chunk.category}):\n  ${chunk.content}`);
-      if (chunk.url) {
-        parts.push(`  🔗 [Link](${chunk.url})`);
-      }
-    }
-  }
+    .filter((l) => l.length > 20 && tokens.some((t) => l.toLowerCase().includes(t)));
 
   if (pageLines.length > 0) {
-    parts.push('\n**From the current view**:');
-    for (const line of pageLines) {
-      parts.push(`• ${line.slice(0, 200)}${line.length > 200 ? '…' : ''}`);
-    }
+    const bestLine = pageLines[0].replace(/^[•\-\*]\s*/, '');
+    return `According to the current page on WenzdayLab: **${bestLine.slice(0, 260)}${bestLine.length > 260 ? '…' : ''}**`;
   }
 
-  return parts.join('\n');
+  // 8. General Knowledge Chunk Match
+  const ranked = chunks
+    .map((chunk) => ({ chunk, score: scoreChunk(tokens, chunk) }))
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  if (ranked.length > 0) {
+    const top = ranked[0].chunk;
+    let answer = `According to WenzdayLab: **${top.title}** (${top.category}) — ${top.content}`;
+    if (top.url && top.url !== '#') {
+      answer += `\n\n🔗 [Read More](${top.url})`;
+    }
+    return answer;
+  }
+
+  // 9. Clean, Helpful Fallback
+  return (
+    "I couldn't find an exact match for that on this website right now.\n\n" +
+    "Try asking a straightforward question like:\n" +
+    "• *Which LLM is ranked #1?*\n" +
+    "• *What is the latest update on Gemini?*\n" +
+    "• *What is in Dev Lab?*\n" +
+    "• *What is on this page?*"
+  );
 }

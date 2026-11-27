@@ -253,7 +253,7 @@ function App() {
       )}
 
       {/* Floating Wenzy AI Assistant */}
-      <WenzyWidget currentPath={currentPath} articles={articles} />
+      <WenzyWidget currentPath={currentPath} articles={articles.length > 0 ? articles : updates} />
     </div>
   );
 }
