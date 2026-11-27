@@ -6,6 +6,7 @@ import { Hero } from './components/Hero';
 import { UpdatesSection } from './components/UpdatesSection';
 import { Footer } from './components/Footer';
 import { AdminPanel } from './components/AdminPanel';
+import { WenzyWidget } from './components/WenzyWidget';
 import { LATEST_UPDATES } from './data/content';
 import { supabase } from './lib/supabase';
 
@@ -250,6 +251,9 @@ function App() {
           currentUpdates={updates}
         />
       )}
+
+      {/* Floating Wenzy AI Assistant */}
+      <WenzyWidget currentPath={currentPath} articles={articles} />
     </div>
   );
 }
